@@ -375,9 +375,7 @@ def test_write_geodesics_is_compressed_and_row_chunked(tmp_path: Path):
 
 def test_main_writes_to_the_output_paths_ob_passes(tmp_path: Path, monkeypatch):
     # api 0.8: ob passes `--output <id>=PATH` per declared output. Both files
-    # must land there, not at the pre-0.8 `<output_dir>/<name>_*` defaults.
-    # (Before the cli sync, argparse read `--output` as an abbreviation of
-    # `--output_dir`, so the outputs went to a directory named `geodesics_h5=...`.)
+    # must land there, not under `--output_dir`.
     import isomap
 
     X = sp.csr_matrix(_swiss_roll(n=40))
@@ -385,6 +383,7 @@ def test_main_writes_to_the_output_paths_ob_passes(tmp_path: Path, monkeypatch):
     _write_matrix_h5(h5, X, [f"c{i}" for i in range(40)], ["g1", "g2"])
     emb = tmp_path / "elsewhere" / "iso_embedding.tsv"
     geo = tmp_path / "elsewhere" / "iso_geodesics.h5"
+    emb.parent.mkdir()   # ob creates the output directories before it runs a job
     monkeypatch.setattr(sys, "argv", [
         "isomap.py", "--output_dir", str(tmp_path / "od"), "--name", "iso",
         "--normalized_selected_h5", str(h5),

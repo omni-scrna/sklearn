@@ -6,16 +6,19 @@ normalized_selected_h5 matrix PCA does and produces the same embedding_tsv
 output contract, so EMBED_M/NNG/GEOM_M can consume either interchangeably
 (the ISOMAP stage declares embedding_tsv as an output, same id as PCA's).
 
+Command line
+------------
+Parsed with obkit (`obkit.cli`): the input from the ISOMAP stage schema,
+the params below, and each output at the path ob passes as
+`--output <id>=PATH` (api 0.8).
+
 Output
 ------
-Each output goes to the path ob passes as `--output <id>=PATH` (api 0.8);
-without it, to the pre-0.8 `{output_dir}/{name}<suffix>` names below.
-
-File: {output_dir}/{name}_embedding.tsv   (output id: embedding_tsv)
+embedding_tsv
   Same on-disk shape as scanpy/scrapper's PCA embedding TSV: header
   `cell_id  dim_1  ...  dim_{n_components}`, one row per cell. Columns are named dim_* rather than PC*.
 
-File: {output_dir}/{name}_geodesics.h5   (output id: geodesics_h5)
+geodesics_h5
   Dense HDF5, (n_cells, n_sources), labelled on both axes -- see
   write_geodesics. The input load stays sparse (see load_matrix).
 
@@ -30,6 +33,7 @@ PR are marked DEPARTURE below.
 
 import argparse
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import h5py
@@ -41,34 +45,26 @@ from sklearn.decomposition import KernelPCA
 from sklearn.manifold import Isomap
 from sklearn.neighbors import kneighbors_graph
 from sklearn.utils import check_random_state
+from obkit import cli
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))  # vendored `common` (src/common) + module-local writers
-from common import cli  # noqa: E402
+sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local writers
 from writers import Embedding, write_embeddings  # noqa: E402
 
 
-def parse_args():
-    p = argparse.ArgumentParser(description="Isomap module (sklearn-backed)")
-    cli.add_base_args(p)
-    cli.add_stage_args(p, "ISOMAP")
-    p.add_argument("--n_neighbors", type=int, required=True,
-                   help="Number of neighbors for the local kNN graph")
-    p.add_argument("--n_components", type=int, required=True,
-                   help="Number of Isomap embedding dimensions")
-    # Hand-rolled, not schema-driven: schema args are all required=True, and
-    # --n_landmarks must be omittable to select exact Isomap.
-    p.add_argument("--n_landmarks", type=int, default=None,
-                   help="Landmark cells for L-Isomap; omitted runs exact "
-                        "Isomap. Should exceed n_components comfortably "
-                        "(L == n_cells is equivalent to exact).")
-    p.add_argument("--landmark_method", choices=["min-max", "random"],
-                   default="min-max",
-                   help="Landmark selection; min-max is greedy farthest-point "
-                        "sampling. Only used with --n_landmarks.")
-    p.add_argument("--random_seed", type=int, default=None,
-                   help="Seed for landmark selection. Only used with "
-                        "--n_landmarks: exact Isomap has no stochastic step.")
-    return p.parse_args()
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    return (
+        cli.schema("src/common/schema/ISOMAP.json")
+        .params(
+            n_neighbors=int,
+            n_components=int,
+            n_landmarks=cli.param(int, default=None),
+            landmark_method=cli.param(str, default="min-max",
+                                      choices=["min-max", "random"]),
+            random_seed=cli.param(int, default=None),
+        )
+        .outputs("embedding_tsv", "geodesics_h5")
+        .parse(argv)
+    )
 
 
 def load_matrix(h5_path) -> tuple[list[str], sp.csr_matrix]:
@@ -253,11 +249,11 @@ def write_geodesics(cell_ids, geodesic_distances, path, n_neighbors,
 def main():
     args = parse_args()
     print(f"Full command: {' '.join(sys.argv)}")
-    for k in ("output_dir", "name", "normalized_selected_h5", "n_neighbors",
-              "n_components", "n_landmarks", "landmark_method", "random_seed"):
-        print(f"  {k}: {getattr(args, k)}")
-
-    Path(args.output_dir).mkdir(parents=True, exist_ok=True)
+    for k, v in vars(args).items():         # inputs and params, in declaration order
+        if k not in ("outputs", "from_files"):
+            print(f"  {k}: {v}")
+    for oid, path in args.outputs.items():
+        print(f"  output {oid}: {path}")
 
     cell_ids, X = load_matrix(args.normalized_selected_h5)
 
@@ -273,13 +269,11 @@ def main():
               f"({args.landmark_method}): geodesics {geodesic_distances.shape}")
 
     col_names = [f"dim_{i + 1}" for i in range(embedding.shape[1])]
-    embedding_out = cli.output_path(args, "embedding_tsv", "_embedding.tsv")
-    embedding_out.parent.mkdir(parents=True, exist_ok=True)
+    embedding_out = args.outputs["embedding_tsv"]
     write_embeddings(Embedding(embedding, cell_ids, col_names), embedding_out)
     print(f"  wrote: {embedding_out}")
 
-    geodesics_out = cli.output_path(args, "geodesics_h5", "_geodesics.h5")
-    geodesics_out.parent.mkdir(parents=True, exist_ok=True)
+    geodesics_out = args.outputs["geodesics_h5"]
     write_geodesics(cell_ids, geodesic_distances, geodesics_out,
                      args.n_neighbors, args.n_components, landmarks)
     print(f"  wrote: {geodesics_out}")
