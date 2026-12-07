@@ -2,6 +2,8 @@
 
 entrypoints:
   isomap: isomap.py
+  pca: pca.py
+  pca-prof: denet pca.py
 
 # common code
 # `pixi run -e dev sync` (from this module root) refreshes it.

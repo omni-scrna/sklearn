@@ -12,7 +12,8 @@
       "ref": "api-0.8.0",
       "commit": "ea7deb97c266b2f22c93538c7ed1ddd683bfe5c8",
       "files": [
-        "ISOMAP"
+        "ISOMAP",
+        "PCA"
       ]
     }
   ],
