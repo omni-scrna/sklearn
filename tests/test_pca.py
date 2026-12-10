@@ -8,25 +8,25 @@ import pytest
 from pca import run_pca, validate_args
 
 
-def _args(solver, seed=None, dense="true", **kw):
+def _args(solver, seed=None, dense=True, **kw):
     base = dict(solver=solver, random_seed=seed, dense=dense, n_components=5, blas_threads=0,
                 n_iter="auto", n_oversamples=10, power_iteration_normalizer="auto", tol=0.0)
     return SimpleNamespace(**(base | kw))
 
 
 @pytest.mark.parametrize("args", [
-    _args("arpack", 0, "false"), _args("arpack", 0), _args("arpack", 0, tol=1e-4),
+    _args("arpack", 0, False), _args("arpack", 0), _args("arpack", 0, tol=1e-4),
     _args("randomized", 0), _args("randomized", 0, n_iter="2", n_oversamples=20),
     _args("full"),
-    _args("covariance_eigh", dense="false"), _args("covariance_eigh"),
+    _args("covariance_eigh", dense=False), _args("covariance_eigh"),
 ])
 def test_valid_combinations_pass(args):
     validate_args(args)
 
 
 @pytest.mark.parametrize("args, message", [
-    (_args("randomized", 0, "false"), "needs --dense true"),
-    (_args("full", dense="false"), "needs --dense true"),
+    (_args("randomized", 0, False), "needs --dense"),
+    (_args("full", dense=False), "needs --dense"),
     (_args("full", 0), "takes no --random_seed"),
     (_args("covariance_eigh", 0), "takes no --random_seed"),
     (_args("arpack"), "pass --random_seed"),

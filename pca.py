@@ -19,7 +19,7 @@ What runs and what is rejected (validate_args)
 ----------------------------------------------
 A combination that would not run as asked is an error:
 
-  --solver randomized / full, sparse input   sklearn refuses it: pass --dense true
+  --solver randomized / full, sparse input   sklearn refuses it: pass --dense
   --solver full / covariance_eigh            deterministic: --random_seed is rejected
   --solver arpack / randomized               seeded: --random_seed is required
   --n_iter, --n_oversamples,
@@ -36,10 +36,8 @@ embedding_tsv   cell_id  PC1 .. PC{n_components}, one row per cell
 loadings_tsv    gene_id  PC1 .. PC{n_components}, one row per gene
 """
 
-import argparse
 import os
 import sys
-from collections.abc import Sequence
 from pathlib import Path
 
 import h5py
@@ -48,11 +46,10 @@ import scipy.sparse as sp
 from sklearn.decomposition import PCA
 from threadpoolctl import threadpool_limits
 from obkit import cli
-from obkit.logger import init_logger
+from obkit.logger import init_logger, phase
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local writers, phases
+sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local writers
 from writers import Embedding, write_embeddings, write_loadings  # noqa: E402
-from phases import phase  # noqa: E402
 
 SEEDED = {"arpack", "randomized"}            # random start vector / test matrix
 DETERMINISTIC = {"full", "covariance_eigh"}  # no RNG
@@ -64,39 +61,11 @@ RANDOMIZED_DEFAULTS = {"n_iter": "auto", "n_oversamples": 10, "power_iteration_n
 TOL_DEFAULT = 0.0
 
 
-def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    return (
-        cli.schema("src/common/schema/PCA.json")
-        .params(
-            solver=cli.param(str, choices=sorted(SEEDED | DETERMINISTIC)),
-            dense=cli.param(str, default="false", choices=["true", "false"]),
-            # "input" leaves the matrix as read (float64 from the FEAT stage).
-            dtype=cli.param(str, default="input", choices=["input", "float32", "float64"]),
-            # Snakemake exports OMP_NUM_THREADS = <rule threads>. 0 = inherit.
-            blas_threads=cli.param(int, default=0),
-            n_components=int,
-            random_seed=cli.param(int, default=None),
-            # randomized: power iterations (sklearn iterated_power; "auto" is 7 when
-            # n_components < 0.1 * min(shape), else 4), oversampling, and the
-            # normaliser between power iterations.
-            n_iter=cli.param(str, default=RANDOMIZED_DEFAULTS["n_iter"]),
-            n_oversamples=cli.param(int, default=RANDOMIZED_DEFAULTS["n_oversamples"]),
-            power_iteration_normalizer=cli.param(
-                str, default=RANDOMIZED_DEFAULTS["power_iteration_normalizer"],
-                choices=["auto", "QR", "LU", "none"]),
-            # arpack: convergence tolerance (0 = machine precision).
-            tol=cli.param(float, default=TOL_DEFAULT),
-        )
-        .outputs("embedding_tsv", "loadings_tsv")
-        .parse(argv)
-    )
-
-
 def validate_args(args):
     """Exit on a solver, input, seed or knob combination that would not run as asked."""
     s = args.solver
-    if s in DENSE_ONLY and args.dense != "true":
-        sys.exit(f"error: --solver {s} needs --dense true: on sparse input sklearn's PCA "
+    if s in DENSE_ONLY and not args.dense:
+        sys.exit(f"error: --solver {s} needs --dense: on sparse input sklearn's PCA "
                  "accepts only arpack and covariance_eigh")
     if s in DETERMINISTIC and args.random_seed is not None:
         sys.exit(f"error: --solver {s} is deterministic and takes no --random_seed")
@@ -149,7 +118,31 @@ def run_pca(X, args):
 
 
 def main():
-    args = parse_args()
+    args = (
+        cli.schema("src/common/schema/PCA.json")
+        .params(
+            solver=cli.param(str, choices=sorted(SEEDED | DETERMINISTIC)),
+            dense=cli.param(bool, default=False),   # bare --dense or --dense False
+            # "input" leaves the matrix as read (float64 from the FEAT stage).
+            dtype=cli.param(str, default="input", choices=["input", "float32", "float64"]),
+            # Snakemake exports OMP_NUM_THREADS = <rule threads>. 0 = inherit.
+            blas_threads=cli.param(int, default=0),
+            n_components=int,
+            random_seed=cli.param(int, default=None),
+            # randomized: power iterations (sklearn iterated_power; "auto" is 7 when
+            # n_components < 0.1 * min(shape), else 4), oversampling, and the
+            # normaliser between power iterations.
+            n_iter=cli.param(str, default=RANDOMIZED_DEFAULTS["n_iter"]),
+            n_oversamples=cli.param(int, default=RANDOMIZED_DEFAULTS["n_oversamples"]),
+            power_iteration_normalizer=cli.param(
+                str, default=RANDOMIZED_DEFAULTS["power_iteration_normalizer"],
+                choices=["auto", "QR", "LU", "none"]),
+            # arpack: convergence tolerance (0 = machine precision).
+            tol=cli.param(float, default=TOL_DEFAULT),
+        )
+        .outputs("embedding_tsv", "loadings_tsv")
+        .parse()
+    )
     validate_args(args)
     print(f"Full command: {' '.join(sys.argv)}")
     for k, v in vars(args).items():
@@ -160,10 +153,10 @@ def main():
 
     embedding_out = args.outputs["embedding_tsv"]
     loadings_out = args.outputs["loadings_tsv"]
-    init_logger(str(embedding_out.parent))   # obkit-events.jsonl next to the outputs
+    init_logger(dir=str(embedding_out.parent))   # obkit-events.jsonl next to the outputs
 
     with phase("load") as attrs:
-        X, cell_ids, gene_ids = load_matrix(args.normalized_selected_h5, dense=args.dense == "true")
+        X, cell_ids, gene_ids = load_matrix(args.normalized_selected_h5, dense=args.dense)
         if args.dtype != "input":
             X = X.astype(args.dtype)
         print(f"  compute dtype: {X.dtype}")
