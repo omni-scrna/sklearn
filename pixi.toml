@@ -15,7 +15,6 @@ h5py = ">=3.16.0,<4"
 numpy = ">=2.4.3,<3"
 scipy = ">=1.17.1,<2"
 polars = ">=1,<2"
-threadpoolctl = ">=3"         # pca.py --blas_threads
 obkit = ">=0.2.0,<0.3"  # obkit.cli: the entrypoints' command line
 
 # env for quick dev tasks - avoid the regular deps

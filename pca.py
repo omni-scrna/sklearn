@@ -1,7 +1,6 @@
-#!/usr/bin/env python3
 """
 PCA module (scikit-learn) for omnibenchmark: sklearn.decomposition.PCA with its
-solver knobs exposed.
+solver knobs exposed, one entrypoint per solver (pca_<solver>.py).
 
 Why this module exists
 ----------------------
@@ -9,26 +8,27 @@ omni-scrna/scanpy runs every solver through sc.pp.pca, which passes on the
 solver name and the seed and nothing else. The knobs that make solvers
 comparable (power iterations, oversampling, the arpack tolerance) live one layer
 down, in sklearn. This module calls that layer directly; it is the same
-estimator scanpy dispatches to, so with the knobs at their defaults the two
-agree.
+estimator scanpy dispatches to.
+
+Why one entrypoint per solver
+-----------------------------
+Every parameter is required (no defaults), so each entrypoint takes exactly the
+parameters its solver uses; a knob another solver ignores is not on its command
+line at all. What every solver shares is here.
+
+  solver            input    parameters (besides --n_components, --dtype)
+  arpack            sparse   --random_seed --tol
+  randomized        dense    --random_seed --n_iter --n_oversamples --power_iteration_normalizer
+  full              dense
+  covariance_eigh   sparse
+
+Input is densified only for the two solvers sklearn runs on dense input alone.
+BLAS threads follow OMP_NUM_THREADS (snakemake sets it to the rule's threads).
 
 Genes are mean-centred only (sklearn's PCA does that itself), no variance
-scaling, as in the sibling PCA modules.
-
-What runs and what is rejected (validate_args)
-----------------------------------------------
-A combination that would not run as asked is an error:
-
-  --solver randomized / full, sparse input   sklearn refuses it: pass --dense
-  --solver full / covariance_eigh            deterministic: --random_seed is rejected
-  --solver arpack / randomized               seeded: --random_seed is required
-  --n_iter, --n_oversamples,
-  --power_iteration_normalizer               randomized only
-  --tol                                      arpack only
-
-Sparse randomized PCA (implicit centring around a range finder) is not here:
-sklearn does not have it, and scrapper and rapids-singlecell already provide
-that arm.
+scaling, as in the sibling PCA modules. Sparse randomized PCA (implicit
+centring around a range finder) is not here: sklearn does not have it, and
+scrapper and rapids-singlecell already provide that arm.
 
 Output
 ------
@@ -44,44 +44,46 @@ import h5py
 import numpy as np
 import scipy.sparse as sp
 from sklearn.decomposition import PCA
-from threadpoolctl import threadpool_limits
 from obkit import cli
 from obkit.logger import init_logger, phase
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local writers
 from writers import Embedding, write_embeddings, write_loadings  # noqa: E402
 
-SEEDED = {"arpack", "randomized"}            # random start vector / test matrix
-DETERMINISTIC = {"full", "covariance_eigh"}  # no RNG
-DENSE_ONLY = {"randomized", "full"}          # sklearn refuses sparse input for these
 
-# sklearn's own defaults. A knob left here is "not set", which is how validate_args
-# tells a knob passed to a solver that ignores it.
-RANDOMIZED_DEFAULTS = {"n_iter": "auto", "n_oversamples": 10, "power_iteration_normalizer": "auto"}
-TOL_DEFAULT = 0.0
-
-
-def validate_args(args):
-    """Exit on a solver, input, seed or knob combination that would not run as asked."""
-    s = args.solver
-    if s in DENSE_ONLY and not args.dense:
-        sys.exit(f"error: --solver {s} needs --dense: on sparse input sklearn's PCA "
-                 "accepts only arpack and covariance_eigh")
-    if s in DETERMINISTIC and args.random_seed is not None:
-        sys.exit(f"error: --solver {s} is deterministic and takes no --random_seed")
-    if s in SEEDED and args.random_seed is None:
-        sys.exit(f"error: --solver {s} is seeded: pass --random_seed")
-    if args.n_iter != "auto" and not args.n_iter.isdigit():
-        sys.exit(f"error: --n_iter must be 'auto' or a non-negative integer, got {args.n_iter!r}")
-    if s != "randomized":
-        for k, default in RANDOMIZED_DEFAULTS.items():
-            if getattr(args, k) != default:
-                sys.exit(f"error: --{k} applies to --solver randomized only, not {s}")
-    if s != "arpack" and args.tol != TOL_DEFAULT:
-        sys.exit(f"error: --tol applies to --solver arpack only, not {s}")
+SOLVERS = {
+    "arpack": (False, {
+        "random_seed": int,
+        "tol": float,
+    }),
+    "randomized": (True, {
+        "random_seed": int,
+        "n_iter": int,
+        "n_oversamples": int,
+        "power_iteration_normalizer": cli.param(str, choices=["auto", "QR", "LU", "none"]),
+    }),
+    "full": (True, {}),
+    "covariance_eigh": (False, {}),
+}
+# our parameter name -> sklearn's
+SKLEARN_NAME = {"random_seed": "random_state", "n_iter": "iterated_power"}
 
 
-def load_matrix(h5_path, dense=False):
+def parser(solver):
+    _, knobs = SOLVERS[solver]
+    return (
+        cli.schema("src/common/schema/PCA.json")
+        .params(
+            n_components=int,
+            # "input" leaves the matrix as read (float64 from the FEAT stage).
+            dtype=cli.param(str, choices=["input", "float32", "float64"]),
+            **knobs,
+        )
+        .outputs("embedding_tsv", "loadings_tsv")
+    )
+
+
+def load_matrix(h5_path, dense):
     with h5py.File(h5_path, "r") as h5:
         g = h5["matrix"]
         data = g["data"][:]
@@ -98,53 +100,18 @@ def load_matrix(h5_path, dense=False):
     return X, cell_ids, gene_ids
 
 
-def run_pca(X, args):
-    pca = PCA(
-        n_components=args.n_components,
-        svd_solver=args.solver,
-        random_state=args.random_seed,
-        iterated_power="auto" if args.n_iter == "auto" else int(args.n_iter),
-        n_oversamples=args.n_oversamples,
-        power_iteration_normalizer=args.power_iteration_normalizer,
-        tol=args.tol,
-    )
-    limits = args.blas_threads if args.blas_threads > 0 else None
-    if limits:
-        print(f"  blas threads limited to {limits} "
-              f"(OMP_NUM_THREADS was {os.environ.get('OMP_NUM_THREADS', 'unset')})")
-    with threadpool_limits(limits=limits):
-        embedding = pca.fit_transform(X)
+def run_pca(X, solver, n_components, **knobs):
+    pca = PCA(n_components=n_components, svd_solver=solver,
+              **{SKLEARN_NAME.get(k, k): v for k, v in knobs.items()})
+    embedding = pca.fit_transform(X)
     return np.asarray(embedding, dtype=np.float64), np.asarray(pca.components_.T, dtype=np.float64)
 
 
-def main():
-    args = (
-        cli.schema("src/common/schema/PCA.json")
-        .params(
-            solver=cli.param(str, choices=sorted(SEEDED | DETERMINISTIC)),
-            dense=cli.param(bool, default=False),   # bare --dense or --dense False
-            # "input" leaves the matrix as read (float64 from the FEAT stage).
-            dtype=cli.param(str, default="input", choices=["input", "float32", "float64"]),
-            # Snakemake exports OMP_NUM_THREADS = <rule threads>. 0 = inherit.
-            blas_threads=cli.param(int, default=0),
-            n_components=int,
-            random_seed=cli.param(int, default=None),
-            # randomized: power iterations (sklearn iterated_power; "auto" is 7 when
-            # n_components < 0.1 * min(shape), else 4), oversampling, and the
-            # normaliser between power iterations.
-            n_iter=cli.param(str, default=RANDOMIZED_DEFAULTS["n_iter"]),
-            n_oversamples=cli.param(int, default=RANDOMIZED_DEFAULTS["n_oversamples"]),
-            power_iteration_normalizer=cli.param(
-                str, default=RANDOMIZED_DEFAULTS["power_iteration_normalizer"],
-                choices=["auto", "QR", "LU", "none"]),
-            # arpack: convergence tolerance (0 = machine precision).
-            tol=cli.param(float, default=TOL_DEFAULT),
-        )
-        .outputs("embedding_tsv", "loadings_tsv")
-        .parse()
-    )
-    validate_args(args)
+def main(solver):
+    dense, knobs = SOLVERS[solver]
+    args = parser(solver).parse()
     print(f"Full command: {' '.join(sys.argv)}")
+    print(f"  solver: {solver}, OMP_NUM_THREADS: {os.environ.get('OMP_NUM_THREADS', 'unset')}")
     for k, v in vars(args).items():
         if k not in ("outputs", "from_files"):
             print(f"  {k}: {v}")
@@ -156,7 +123,7 @@ def main():
     init_logger(dir=str(embedding_out.parent))   # obkit-events.jsonl next to the outputs
 
     with phase("load") as attrs:
-        X, cell_ids, gene_ids = load_matrix(args.normalized_selected_h5, dense=args.dense)
+        X, cell_ids, gene_ids = load_matrix(args.normalized_selected_h5, dense)
         if args.dtype != "input":
             X = X.astype(args.dtype)
         print(f"  compute dtype: {X.dtype}")
@@ -164,8 +131,9 @@ def main():
     print(f"  matrix (cells x genes): {X.shape}")
 
     with phase("pca") as attrs:
-        embedding, loadings = run_pca(X, args)
-        attrs["solver"] = args.solver
+        embedding, loadings = run_pca(X, solver, args.n_components,
+                                      **{k: getattr(args, k) for k in knobs})
+        attrs["solver"] = solver
         attrs["n_components"] = args.n_components
     assert embedding.shape == (len(cell_ids), args.n_components), embedding.shape
     assert loadings.shape == (len(gene_ids), args.n_components), loadings.shape
@@ -177,7 +145,3 @@ def main():
         write_loadings(Embedding(loadings, list(gene_ids), col_names), loadings_out)
     print(f"  wrote: {embedding_out}")
     print(f"  wrote: {loadings_out}")
-
-
-if __name__ == "__main__":
-    main()
