@@ -84,7 +84,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/setuptools-84.0.0-pyh332efcf_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/threadpoolctl-3.6.0-pyhecae5ae_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026c-h151e31d_0.conda
-      - conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.1.0-pyh4616a5c_0.conda
+      - conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.2.0-pyh4616a5c_0.conda
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.7.22-hbd8a1cb_0.conda
@@ -148,7 +148,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/scipy-1.18.0-py314h18e1515_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/tk-8.6.13-hd3d0363_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
-      - conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.1.0-pyh4616a5c_0.conda
+      - conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.2.0-pyh4616a5c_0.conda
   dev:
     channels:
     - url: https://conda.anaconda.org/conda-forge/
@@ -303,7 +303,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/tomli-2.4.1-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.16.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026c-h151e31d_0.conda
-      - conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.1.0-pyh4616a5c_0.conda
+      - conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.2.0-pyh4616a5c_0.conda
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.7.22-hbd8a1cb_0.conda
@@ -377,7 +377,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/scipy-1.18.0-py314h18e1515_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/tk-8.6.13-hbeba79b_4.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
-      - conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.1.0-pyh4616a5c_0.conda
+      - conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.2.0-pyh4616a5c_0.conda
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -2591,13 +2591,13 @@ packages:
     - zstd >=1.5.7,<1.6.0a0
   size: 433687
   timestamp: 1786599629846
-- conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.1.0-pyh4616a5c_0.conda
-  sha256: 3663b205828d92b490f73e4f9b484c6674488bde47089152e4e597294331a9e3
-  md5: 2e7742151cdbb0b348ebc1749b263a1c
+- conda: https://repo.prefix.dev/almost-conductor/noarch/obkit-0.2.0-pyh4616a5c_0.conda
+  sha256: 324b737d168a05ee22331c5d73f6745f6aa34b12b87022259d58d428f82abd80
+  md5: 9784bca696dfc21a547bed58db3abfa6
   depends:
   - python >=3.11
   - python
   license: MIT
   run_exports: {}
-  size: 15503
-  timestamp: 1796233432645
+  size: 16451
+  timestamp: 1796741652549

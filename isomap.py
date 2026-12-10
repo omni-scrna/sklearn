@@ -24,16 +24,15 @@ geodesics_h5
 
 Landmark Isomap
 ---------------
-Exact Isomap is O(n^2) in cells. --n_landmarks switches to L-Isomap (de Silva
-& Tenenbaum): Dijkstra from L landmark cells instead of all n, giving an
-(n, L) matrix and an L x L eigenproblem. Follows scikit-learn PR #5969, which
+Exact Isomap is O(n^2) in cells, so the entrypoint always runs L-Isomap (de
+Silva & Tenenbaum) and --n_landmarks is required; run_isomap(n_landmarks=None)
+stays exact for library use. Dijkstra from L landmark cells instead of all n,
+giving an (n, L) matrix and an L x L eigenproblem. Follows scikit-learn PR #5969, which
 was reviewed but never merged. Two deliberate departures from that
 PR are marked DEPARTURE below.
 """
 
-import argparse
 import sys
-from collections.abc import Sequence
 from pathlib import Path
 
 import h5py
@@ -49,22 +48,6 @@ from obkit import cli
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local writers
 from writers import Embedding, write_embeddings  # noqa: E402
-
-
-def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    return (
-        cli.schema("src/common/schema/ISOMAP.json")
-        .params(
-            n_neighbors=int,
-            n_components=int,
-            n_landmarks=cli.param(int, default=None),
-            landmark_method=cli.param(str, default="min-max",
-                                      choices=["min-max", "random"]),
-            random_seed=cli.param(int, default=None),
-        )
-        .outputs("embedding_tsv", "geodesics_h5")
-        .parse(argv)
-    )
 
 
 def load_matrix(h5_path) -> tuple[list[str], sp.csr_matrix]:
@@ -247,7 +230,18 @@ def write_geodesics(cell_ids, geodesic_distances, path, n_neighbors,
 
 
 def main():
-    args = parse_args()
+    args = (
+        cli.schema("src/common/schema/ISOMAP.json")
+        .params(
+            n_neighbors=int,
+            n_components=int,
+            n_landmarks=int,
+            landmark_method=cli.param(str, choices=["min-max", "random"]),
+            random_seed=int,
+        )
+        .outputs("embedding_tsv", "geodesics_h5")
+        .parse()
+    )
     print(f"Full command: {' '.join(sys.argv)}")
     for k, v in vars(args).items():         # inputs and params, in declaration order
         if k not in ("outputs", "from_files"):
