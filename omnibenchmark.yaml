@@ -2,6 +2,14 @@
 
 entrypoints:
   isomap: isomap.py
+  pca-arpack: pca_arpack.py
+  pca-randomized: pca_randomized.py
+  pca-full: pca_full.py
+  pca-covariance-eigh: pca_covariance_eigh.py
+  pca-arpack-prof: denet pca_arpack.py
+  pca-randomized-prof: denet pca_randomized.py
+  pca-full-prof: denet pca_full.py
+  pca-covariance-eigh-prof: denet pca_covariance_eigh.py
 
 # common code
 # `pixi run -e dev sync` (from this module root) refreshes it.

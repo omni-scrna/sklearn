@@ -1,7 +1,7 @@
 """Reusable writers for objects produced by this module, conforming to the omni-scrna benchmark spec.
 
-Trimmed copy of scanpy's src/writers.py: this module only ever emits an
-embedding (no loadings), so Loadings/write_loadings aren't carried over.
+Trimmed copy of scanpy's src/writers.py. Loadings share the embedding layout
+(rows are genes), so write_loadings takes an Embedding too.
 """
 
 from dataclasses import dataclass, field
@@ -39,3 +39,8 @@ def write_embeddings(obj, path, format="tsv"):
         _write_tsv(path, obj, "cell_id")
     else:
         raise ValueError(f"unsupported format: {format!r}")
+
+
+def write_loadings(obj, path):
+    # Same on-disk layout as embeddings, but rows are genes: first column is gene_id.
+    _write_tsv(path, obj, "gene_id")
