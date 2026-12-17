@@ -152,3 +152,7 @@ def main():
         write_loadings(Embedding(loadings, list(gene_ids), col_names), loadings_out)
     print(f"  wrote: {embedding_out}")
     print(f"  wrote: {loadings_out}")
+
+
+if __name__ == "__main__":
+    main()
